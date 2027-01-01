@@ -349,17 +349,23 @@ export default function App() {
     };
     const onVoiceState = (payload) => {
       if (!payload || typeof payload !== 'object') return;
-      if (payload.serverId !== undefined && Array.isArray(payload.channels)) {
+      if (payload.serverId !== undefined && payload.channels && typeof payload.channels === 'object') {
         const map = {};
-        payload.channels.forEach((entry) => {
-          const cid = entry?.channelId ?? entry?.id;
-          if (cid === undefined) return;
-          map[cid] = Array.isArray(entry.participants)
-            ? entry.participants
-            : Array.isArray(entry.users)
-              ? entry.users
-              : [];
-        });
+        if (Array.isArray(payload.channels)) {
+          payload.channels.forEach((entry) => {
+            const cid = entry?.channelId ?? entry?.id;
+            if (cid === undefined) return;
+            map[cid] = Array.isArray(entry.participants)
+              ? entry.participants
+              : Array.isArray(entry.users)
+                ? entry.users
+                : [];
+          });
+        } else {
+          Object.entries(payload.channels).forEach(([cid, list]) => {
+            if (Array.isArray(list)) map[cid] = list;
+          });
+        }
         setVoiceByServer((prev) => ({ ...prev, [payload.serverId]: map }));
         return;
       }
