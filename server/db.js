@@ -1,6 +1,8 @@
-import { Database } from 'node-sqlite3-wasm';
+import sqliteWasm from 'node-sqlite3-wasm';
 import fs from 'node:fs';
 import path from 'node:path';
+
+const { Database } = sqliteWasm;
 
 const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), 'data');
 export const uploadsDir = process.env.UPLOADS_DIR || path.join(DATA_DIR, 'uploads');
