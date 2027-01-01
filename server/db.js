@@ -14,6 +14,41 @@ rawDb.exec('PRAGMA foreign_keys = ON');
 rawDb.exec('PRAGMA busy_timeout = 5000');
 
 // better-sqlite3 benzeri yardımcılar
+const rawPrepare = rawDb.prepare.bind(rawDb);
+rawDb.prepare = (sql) => {
+  const st = rawPrepare(sql);
+  const finish = () => {
+    try {
+      if (typeof st.finalize === 'function') st.finalize();
+    } catch {
+      /* ignore */
+    }
+  };
+  return {
+    run: (...args) => {
+      try {
+        return st.run(args);
+      } finally {
+        finish();
+      }
+    },
+    get: (...args) => {
+      try {
+        return st.get(args);
+      } finally {
+        finish();
+      }
+    },
+    all: (...args) => {
+      try {
+        return st.all(args);
+      } finally {
+        finish();
+      }
+    },
+  };
+};
+
 rawDb.transaction = (fn) => (...args) => {
   rawDb.exec('BEGIN IMMEDIATE');
   try {
