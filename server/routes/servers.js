@@ -14,8 +14,8 @@ import {
   joinServerRoom,
   leaveServerRoom,
   dropVoiceState,
-  voiceStates,
 } from '../realtime.js';
+import { voiceStates } from '../presence.js';
 
 const router = Router();
 router.use(requireAuth);
