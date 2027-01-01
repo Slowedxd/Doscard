@@ -2433,6 +2433,30 @@ input[type='checkbox'].switch:checked::after {
   }
 }
 
+@media (max-width: 780px) {
+  .friends-mobile-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px 8px;
+    flex: none;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-1);
+  }
+  .friends-mobile-bar strong {
+    font-size: 15px;
+    letter-spacing: 0.06em;
+  }
+  .settings-nav {
+    padding: 10px 14px 0;
+  }
+  .invite-box {
+    font-size: 12.5px;
+  }
+  .flat-input {
+    font-size: 16px;
+  }
+}
 @media (max-width: 420px) {
   .msg-avatar-col {
     width: 34px;
