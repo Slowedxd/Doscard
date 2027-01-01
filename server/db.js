@@ -1,4 +1,4 @@
-import Database from 'better-sqlite3';
+import { Database } from 'node-sqlite3-wasm';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -7,10 +7,28 @@ export const uploadsDir = process.env.UPLOADS_DIR || path.join(DATA_DIR, 'upload
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(uploadsDir, { recursive: true });
 
-export const db = new Database(process.env.DB_PATH || path.join(DATA_DIR, 'doscard.db'));
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
-db.pragma('busy_timeout = 5000');
+const rawDb = new Database(process.env.DB_PATH || path.join(DATA_DIR, 'doscard.db'));
+rawDb.exec('PRAGMA foreign_keys = ON');
+rawDb.exec('PRAGMA busy_timeout = 5000');
+
+// better-sqlite3 benzeri yardımcılar
+rawDb.transaction = (fn) => (...args) => {
+  rawDb.exec('BEGIN IMMEDIATE');
+  try {
+    const result = fn(...args);
+    rawDb.exec('COMMIT');
+    return result;
+  } catch (err) {
+    try {
+      rawDb.exec('ROLLBACK');
+    } catch {
+      /* ignore */
+    }
+    throw err;
+  }
+};
+
+export const db = rawDb;
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS meta (
