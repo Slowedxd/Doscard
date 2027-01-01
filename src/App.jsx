@@ -261,6 +261,21 @@ export default function App() {
 
   const applyPresence = useCallback((payload) => {
     if (!payload || typeof payload !== 'object') return;
+    if (Array.isArray(payload.users)) {
+      setPresence((prev) => {
+        const next = { ...prev };
+        payload.users.forEach((u) => {
+          const uid = u?.userId ?? u?.id;
+          if (uid === undefined) return;
+          next[uid] = {
+            online: u.online !== undefined ? !!u.online : true,
+            status: u.status || 'online',
+          };
+        });
+        return next;
+      });
+      return;
+    }
     const singleId = payload.userId ?? payload.id;
     if (singleId !== undefined && (payload.online !== undefined || payload.status !== undefined)) {
       setPresence((prev) => ({
@@ -332,7 +347,24 @@ export default function App() {
       const reason = payload && typeof payload === 'object' ? payload.reason || payload.message : '';
       if (reason) toast(reason, 'error');
     };
-    const onVoiceState = (state) => setVoiceByServer(state && typeof state === 'object' ? state : {});
+    const onVoiceState = (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      if (payload.serverId !== undefined && Array.isArray(payload.channels)) {
+        const map = {};
+        payload.channels.forEach((entry) => {
+          const cid = entry?.channelId ?? entry?.id;
+          if (cid === undefined) return;
+          map[cid] = Array.isArray(entry.participants)
+            ? entry.participants
+            : Array.isArray(entry.users)
+              ? entry.users
+              : [];
+        });
+        setVoiceByServer((prev) => ({ ...prev, [payload.serverId]: map }));
+        return;
+      }
+      setVoiceByServer(payload);
+    };
     const onVoiceError = (p) => {
       const msg = typeof p === 'string' ? p : p?.message || p?.error || 'Sesli kanala katılınamadı.';
       toast(msg, 'error');
@@ -563,12 +595,9 @@ export default function App() {
   const voiceParticipants = useMemo(() => {
     if (!voice) return [];
     const st = voiceByServer || {};
-    if (Array.isArray(st)) {
-      const hit = st.find((x) => x && String(x.serverId) === String(voice.serverId));
-      return Array.isArray(hit?.participants) ? hit.participants : [];
-    }
-    const entry = st[voice.serverId] || st[String(voice.serverId)];
-    return Array.isArray(entry?.participants) ? entry.participants : [];
+    const forServer = st[voice.serverId] || st[String(voice.serverId)] || {};
+    const list = forServer[voice.channelId] || forServer[String(voice.channelId)];
+    return Array.isArray(list) ? list : [];
   }, [voice, voiceByServer]);
 
   const modalServer = server;
