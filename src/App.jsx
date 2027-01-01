@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Menu } from 'lucide-react';
-import { api, getToken, setToken, clearToken } from './lib/api.js';
+import { api, getToken, setToken } from './lib/api.js';
 import { connectSocket } from './lib/socket.js';
 import { Spinner } from './components/ui.jsx';
 import Auth from './components/Auth.jsx';
@@ -204,7 +204,7 @@ export default function App() {
     }
     sockRef.current = null;
     try {
-      clearToken();
+      setToken('');
     } catch {
       /* yoksay */
     }
@@ -244,7 +244,7 @@ export default function App() {
       })
       .catch(() => {
         try {
-          clearToken();
+          setToken('');
         } catch {
           /* yoksay */
         }
