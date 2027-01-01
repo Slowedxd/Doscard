@@ -5,7 +5,7 @@ import {
 import { api, uploadAvatar, uploadServerIcon } from '../lib/api.js';
 import { Avatar, Modal } from './ui.jsx';
 import { inviteLink, formatDateTime } from '../lib/format.js';
-import { STATUSES, P, can } from '../lib/perms.js';
+import { STATUSES, P, can, has } from '../lib/perms.js';
 
 const FALLBACK_PERMS = [
   { key: 'MANAGE_CHANNELS', bit: P.MANAGE_CHANNELS, label: 'Kanalları yönet' },
@@ -478,11 +478,12 @@ export function JoinServerModal({ onClose, onJoined, onToast, initialCode = '' }
 /* Davet bağlantısı                                                    */
 /* ------------------------------------------------------------------ */
 
-export function InviteModal({ server, onClose, onServer, onToast }) {
+export function InviteModal({ server, user, onClose, onServer, onToast }) {
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const code = server?.inviteCode || '';
   const link = code ? inviteLink(code) : '';
+  const canManage = server?.ownerId === user?.id || has(server?.permissions, P.MANAGE_SERVER) || has(server?.permissions, P.CREATE_INVITE);
 
   const copy = async () => {
     if (!link) return;
@@ -517,21 +518,32 @@ export function InviteModal({ server, onClose, onServer, onToast }) {
       onClose={onClose}
     >
       <div className="modal-body">
-        <div className="invite-box">
-          <Link2 size={18} />
-          <span>{link || 'Davet kodu henüz oluşturulmadı.'}</span>
-        </div>
-        <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-          <button type="button" className="btn primary" disabled={!link} onClick={copy}>
-            {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? 'Kopyalandı' : 'Bağlantıyı kopyala'}
-          </button>
-          <button type="button" className="btn" disabled={busy} onClick={regenerate}>
-            <RefreshCw size={16} /> {busy ? 'Oluşturuluyor…' : 'Bağlantıyı yenile'}
-          </button>
-        </div>
-        <Hint>
-          Bağlantıyı yenilediğinizde eski davet bağlantısı geçersiz olur. Bu sunucuya katılmak için davet kodu gerekir.
-        </Hint>
+        {link ? (
+          <>
+            <div className="invite-box">
+              <Link2 size={18} />
+              <span>{link}</span>
+            </div>
+            <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+              <button type="button" className="btn primary" onClick={copy}>
+                {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? 'Kopyalandı' : 'Bağlantıyı kopyala'}
+              </button>
+              {canManage ? (
+                <button type="button" className="btn" disabled={busy} onClick={regenerate}>
+                  <RefreshCw size={16} /> {busy ? 'Oluşturuluyor…' : 'Bağlantıyı yenile'}
+                </button>
+              ) : null}
+            </div>
+            <Hint>
+              Bağlantıyı yenilediğinizde eski davet bağlantısı geçersiz olur. Bu sunucuya katılmak için davet kodu gerekir.
+            </Hint>
+          </>
+        ) : (
+          <Banner tone="danger">
+            Bu sunucuda davet bağlantısı oluşturma yetkiniz yok. Sunucu yöneticisi üyelerin davet oluşturmasını kapattıysa
+yalnızca yetkili üyeler davet paylaşabilir.
+          </Banner>
+        )}
       </div>
       <div className="modal-foot">
         <button type="button" className="btn ghost" onClick={onClose}>
@@ -1001,7 +1013,7 @@ function RolesTab({ server, onServer, onToast }) {
   );
 }
 
-function SecurityTab({ server, onServer, onToast }) {
+function SecurityTab({ server, onServer, onReload, onToast }) {
   const s = server.settings || {};
   const [form, setForm] = useState({
     joinRequiresInvite: s.joinRequiresInvite ?? s.join_requires_invite ?? true,
@@ -1016,7 +1028,21 @@ function SecurityTab({ server, onServer, onToast }) {
   const fetchBans = useCallback(async () => {
     try {
       const d = await api(`/servers/${server.id}/bans`);
-      setBans(Array.isArray(d?.bans) ? d.bans : []);
+      const list = Array.isArray(d?.bans) ? d.bans : [];
+      setBans(
+        list.map((b) => {
+          if (typeof b === 'number' || typeof b === 'string') {
+            return { userId: b, user: { id: b, username: `Kullanıcı #${b}`, avatar: null }, reason: '' };
+          }
+          const uid = b.userId ?? b.user_id ?? b.user?.id ?? b.id;
+          if (b.user && typeof b.user === 'object') return { ...b, userId: uid };
+          return {
+            ...b,
+            userId: uid,
+            user: { id: uid, username: b.username || `Kullanıcı #${uid}`, avatar: b.avatar || null },
+          };
+        })
+      );
     } catch {
       setBans([]);
     } finally {
@@ -1149,7 +1175,7 @@ function SecurityTab({ server, onServer, onToast }) {
         })}
       </div>
       <div className="modal-foot">
-        <button type="button" className="btn ghost" onClick={() => onServer()}>
+        <button type="button" className="btn ghost" onClick={() => onReload?.()}>
           Yenile
         </button>
         <button type="submit" className="btn primary" disabled={busy}>
@@ -1161,7 +1187,7 @@ function SecurityTab({ server, onServer, onToast }) {
 }
 
 export function ServerSettingsModal({
-  server, user, initialTab = 'general', onClose, onServer, onDeleted, onToast,
+  server, user, initialTab = 'general', onClose, onServer, onReload, onDeleted, onToast,
 }) {
   const [tab, setTab] = useState(initialTab || 'general');
   const tabs = useMemo(
@@ -1190,7 +1216,9 @@ export function ServerSettingsModal({
       ) : null}
       {active === 'channels' ? <ChannelsTab server={server} onServer={onServer} onToast={onToast} /> : null}
       {active === 'roles' ? <RolesTab server={server} onServer={onServer} onToast={onToast} /> : null}
-      {active === 'security' ? <SecurityTab server={server} onServer={onServer} onToast={onToast} /> : null}
+      {active === 'security' ? (
+        <SecurityTab server={server} onServer={onServer} onReload={onReload} onToast={onToast} />
+      ) : null}
     </Modal>
   );
 }
